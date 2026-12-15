@@ -14,12 +14,14 @@ readonly ROOT_URL="$3"
 readonly FORMULA="tencentcloudagentruntime/tap/agr-cli"
 readonly EXPECTED_TAGS="arm64_linux arm64_tahoe sequoia x86_64_linux"
 
-fail() {
+fail()
+{
   echo "invalid bottle artifacts: $*" >&2
   exit 1
 }
 
-sha256_file() {
+sha256_file()
+{
   if command -v sha256sum >/dev/null 2>&1
   then
     sha256sum "$1" | awk '{ print $1 }'
@@ -41,15 +43,15 @@ trap 'rm -f "${tags_file}"' EXIT
 for metadata in "${BOTTLE_DIR}"/*.bottle.json
 do
   if ! jq --exit-status \
-     --arg formula "${FORMULA}" \
-     --arg version "${VERSION}" \
-     --arg root_url "${ROOT_URL}" \
-        'keys == [$formula] and
+    --arg formula "${FORMULA}" \
+    --arg version "${VERSION}" \
+    --arg root_url "${ROOT_URL}" \
+    'keys == [$formula] and
      .[$formula].formula.pkg_version == $version and
      .[$formula].bottle.root_url == $root_url and
      .[$formula].bottle.rebuild == 0 and
      (.[$formula].bottle.tags | length) == 1' \
-     "${metadata}" >/dev/null
+    "${metadata}" >/dev/null
   then
     fail "metadata mismatch in $(basename "${metadata}")"
   fi
