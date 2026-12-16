@@ -168,7 +168,66 @@ test_bottle_workflows()
   assert_not_file "${publish_workflow}"
   assert_file "${actionlint_config}"
   assert_contains "${actionlint_config}" "HOMEBREW_TAP_APP_ID"
-  assert_contains "${tests_workflow}" "tests/test-bottle-automation.sh all"
+  # Check job boundaries so a matching command in publish cannot hide a missing preflight.
+  brew ruby -ryaml - "${tests_workflow}" "${update_workflow}" <<'RUBY'
+tests, update = ARGV.map { |path| YAML.load_file(path).fetch("jobs") }
+publish = update.fetch("publish")
+syntax = "brew test-bot --only-tap-syntax"
+audit = "brew audit --strict TencentCloudAgentRuntime/tap/agr-cli"
+
+def step(job, name)
+  job.fetch("steps").find { |item| item["name"] == name } or abort "missing step: #{name}"
+end
+
+[tests, update].each do |jobs|
+  tap = jobs.fetch("tap-syntax")
+  abort "tap-syntax must match publish" unless tap["runs-on"] == publish["runs-on"] && tap["runs-on"] == "ubuntu-24.04" && !tap.key?("container")
+  ["Set up Homebrew", "Cache Homebrew Bundler RubyGems"].each do |name|
+    abort "tap-syntax must match publish: #{name}" unless step(tap, name)["uses"] == step(publish, name)["uses"]
+  end
+  automation = step(tap, "Test Bottle automation")
+  abort "missing unconditional automation tests" unless automation["run"] == "tests/test-bottle-automation.sh all" && !automation.key?("if")
+  check = step(tap, "Check tap syntax")
+  abort "missing tap syntax check" unless check.fetch("run").include?(syntax)
+end
+
+changes = tests.fetch("changes")
+%w[formula docs_only tests_workflow run_matrix].each do |output|
+  abort "missing change output: #{output}" unless changes.fetch("outputs").key?(output)
+end
+tap = tests.fetch("tap-syntax")
+check = step(tap, "Check tap syntax")
+abort "incorrect docs filter" unless tap["needs"] == "changes" && check["if"] == "needs.changes.outputs.docs_only != 'true'"
+abort "missing strict audit" unless check.fetch("run").include?(audit)
+matrix = tests.fetch("test-bot")
+abort "incorrect matrix filter" unless matrix["needs"] == "changes" && matrix["if"] == "needs.changes.outputs.run_matrix == 'true'"
+build = "github.event_name == 'pull_request' && needs.changes.outputs.formula == 'true'"
+abort "unexpected bottle build" unless step(matrix, "Build and test bottles")["if"] == build
+abort "unexpected bottle upload" unless step(matrix, "Upload bottles as artifact")["if"] == "always() && #{build}"
+
+gate = tests.fetch("ci-gate")
+abort "CI Gate must always run" unless gate["name"] == "CI Gate" && gate["if"] == "always()" && gate["needs"].sort == %w[changes tap-syntax test-bot]
+verify = step(gate, "Verify required jobs").fetch("run")
+results = %w[success skipped failure cancelled]
+results.product(results, %w[true false invalid], results).each do |changes_result, tap_result, required, result|
+  env = { "CHANGES" => changes_result, "TAP_SYNTAX" => tap_result, "RUN_MATRIX" => required, "TEST_BOT" => result }
+  expected = changes_result == "success" && tap_result == "success" &&
+             { "true" => "success", "false" => "skipped" }[required] == result
+  ok = system(env, "bash", "-ec", verify, out: File::NULL)
+  abort "wrong gate outcome for #{env}" unless ok == expected
+end
+
+preflight = update.fetch("tap-syntax")
+abort "incorrect release preflight" unless preflight["needs"] == "prepare" && preflight["if"] == "needs.prepare.outputs.already_published == 'false'"
+builders = update.fetch("build-bottles")
+abort "builders must wait for preflight" unless builders["needs"] == %w[prepare tap-syntax]
+[matrix, builders].each do |job|
+  abort "redundant matrix syntax check" if job.fetch("steps").any? { |item| item["run"].to_s.include?(syntax) }
+end
+guard = step(publish, "Validate publish scope").fetch("run")
+abort "missing publish guard" unless guard.include?(audit) && guard.include?(syntax)
+RUBY
+
   assert_contains "${tests_workflow}" "working-directory: \${{ steps.set-up-homebrew.outputs.repository-path }}"
   assert_contains "${tests_workflow}" "path: \${{ steps.set-up-homebrew.outputs.repository-path }}/*.bottle.*"
   assert_contains "${update_workflow}" "gh api repos/TencentCloudAgentRuntime/ags-cli/releases/tags/\"\$VERSION\""
@@ -212,6 +271,7 @@ test_bottle_workflows()
     fail "${formula} must contain four published bottle checksums"
   fi
   assert_not_contains "${formula}" "    rebuild "
+  assert_contains "${readme}" "CI Gate"
   assert_contains "${readme}" "HOMEBREW_TAP_APP_ID"
   assert_contains "${readme}" "directly to \`main\`"
   assert_contains "${readme}" "make the \`tap/agr-cli\` package public"

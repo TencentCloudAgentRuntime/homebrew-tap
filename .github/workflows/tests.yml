@@ -15,8 +15,103 @@ env:
   BOTTLE_ROOT_URL: https://ghcr.io/v2/tencentcloudagentruntime/tap
 
 jobs:
-  # Docs-only changes are skipped per step, not via `paths-ignore`, so the required checks still report.
+  changes:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      formula: ${{ steps.diff.outputs.formula }}
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+      tests_workflow: ${{ steps.diff.outputs.tests_workflow }}
+      run_matrix: ${{ steps.diff.outputs.run_matrix }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect changes
+        id: diff
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          formula=false
+          docs_only=false
+          tests_workflow=false
+          # Include both sides of renames and keep unusual filenames intact.
+          files="$RUNNER_TEMP/changed-files"
+          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] &&
+             git diff --no-renames --name-only -z "$BASE_SHA" HEAD -- > "$files"; then
+            if [[ -s "$files" ]]; then
+              docs_only=true
+            fi
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                Formula/*) formula=true ;;
+                .github/workflows/tests.yml) tests_workflow=true ;;
+              esac
+              if [[ "$file" != *.md && "$file" != LICENSE ]]; then
+                docs_only=false
+              fi
+            done < "$files"
+          else
+            echo "Base unavailable. Running all checks."
+            formula=true
+          fi
+
+          # Keep all four check names when changing this workflow.
+          run_matrix=false
+          if [[ "$formula" == true || "$tests_workflow" == true ]]; then
+            run_matrix=true
+          fi
+          {
+            echo "formula=$formula"
+            echo "docs_only=$docs_only"
+            echo "tests_workflow=$tests_workflow"
+            echo "run_matrix=$run_matrix"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  # Match publish's Homebrew and style tools on a native Ubuntu runner.
+  tap-syntax:
+    needs: changes
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      packages: read
+      pull-requests: read
+    steps:
+      - name: Set up Homebrew
+        id: set-up-homebrew
+        uses: Homebrew/actions/setup-homebrew@18fcb8e3e06b4247c676c506750dc95ea7226479 # 2026.07.13.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Cache Homebrew Bundler RubyGems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.set-up-homebrew.outputs.gems-path }}
+          key: tap-syntax-rubygems-${{ steps.set-up-homebrew.outputs.gems-hash }}
+          restore-keys: tap-syntax-rubygems-
+
+      - name: Test Bottle automation
+        run: tests/test-bottle-automation.sh all
+        working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
+
+      - name: Check tap syntax
+        if: needs.changes.outputs.docs_only != 'true'
+        run: |
+          brew test-bot --only-cleanup-before
+          brew test-bot --only-setup
+          brew audit --strict TencentCloudAgentRuntime/tap/agr-cli
+          brew test-bot --only-tap-syntax
+        working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
+
   test-bot:
+    needs: changes
+    if: needs.changes.outputs.run_matrix == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -46,78 +141,30 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Detect changes
-        id: changes
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PUSH_BEFORE: ${{ github.event.before }}
-          MATRIX_OS: ${{ matrix.os }}
-        run: |
-          if [[ "$EVENT_NAME" == "pull_request" ]]; then
-            base="HEAD^1"
-          else
-            base="$PUSH_BEFORE"
-          fi
-
-          formula=true
-          docs_only=false
-          if [[ -n "$base" ]] && changed="$(git diff --name-only "$base" HEAD 2>/dev/null)"; then
-            echo "Changed files:"
-            echo "$changed"
-            grep -q '^Formula/' <<<"$changed" || formula=false
-            if [[ -n "$changed" ]] && ! grep -qvE '(\.md|^LICENSE)$' <<<"$changed"; then
-              docs_only=true
-            fi
-          else
-            echo "Unable to diff against '${base}'; running every check."
-          fi
-
-          build=false
-          [[ "$EVENT_NAME" == "pull_request" && "$formula" == "true" ]] && build=true
-          syntax=false
-          [[ "$MATRIX_OS" == "ubuntu-24.04" && "$docs_only" == "false" ]] && syntax=true
-          setup=false
-          [[ "$build" == "true" || "$syntax" == "true" ]] && setup=true
-
-          {
-            echo "docs_only=${docs_only}"
-            echo "build=${build}"
-            echo "syntax=${syntax}"
-            echo "setup=${setup}"
-          } | tee -a "$GITHUB_OUTPUT"
-        working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
-
       # macOS caches never hit (PR-scoped saves, reservation races), so only Linux keeps one.
       - name: Cache Homebrew Bundler RubyGems
-        if: runner.os == 'Linux' && steps.changes.outputs.setup == 'true'
+        if: runner.os == 'Linux' && github.event_name == 'pull_request' && needs.changes.outputs.formula == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.set-up-homebrew.outputs.gems-path }}
           key: ${{ matrix.os }}-rubygems-${{ steps.set-up-homebrew.outputs.gems-hash }}
           restore-keys: ${{ matrix.os }}-rubygems-
 
-      # Always runs: it also asserts README content the release flow depends on.
       - name: Test Bottle automation
         run: tests/test-bottle-automation.sh all
         working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
 
       - run: brew test-bot --only-cleanup-before
-        if: steps.changes.outputs.setup == 'true'
+        if: github.event_name == 'pull_request' && needs.changes.outputs.formula == 'true'
         working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
 
       - run: brew test-bot --only-setup
-        if: steps.changes.outputs.setup == 'true'
-        working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
-
-      # Platform-independent; on Intel macOS `brew style` builds shfmt and go from source.
-      - run: brew test-bot --only-tap-syntax
-        if: steps.changes.outputs.syntax == 'true'
+        if: github.event_name == 'pull_request' && needs.changes.outputs.formula == 'true'
         working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
 
       - name: Base64-encode GITHUB_TOKEN for HOMEBREW_DOCKER_REGISTRY_TOKEN
         id: base64-encode
-        if: steps.changes.outputs.build == 'true'
+        if: github.event_name == 'pull_request' && needs.changes.outputs.formula == 'true'
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -126,15 +173,44 @@ jobs:
           echo "token=${base64_token}" >> "${GITHUB_OUTPUT}"
 
       - name: Build and test bottles
-        if: steps.changes.outputs.build == 'true'
+        if: github.event_name == 'pull_request' && needs.changes.outputs.formula == 'true'
         env:
           HOMEBREW_DOCKER_REGISTRY_TOKEN: ${{ steps.base64-encode.outputs.token }}
         run: brew test-bot --only-formulae --root-url="$BOTTLE_ROOT_URL"
         working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
 
       - name: Upload bottles as artifact
-        if: always() && steps.changes.outputs.build == 'true'
+        if: always() && github.event_name == 'pull_request' && needs.changes.outputs.formula == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: bottles_${{ matrix.os }}
           path: ${{ steps.set-up-homebrew.outputs.repository-path }}/*.bottle.*
+
+  ci-gate:
+    name: CI Gate
+    runs-on: ubuntu-24.04
+    permissions: {}
+    if: always()
+    needs: [changes, tap-syntax, test-bot]
+    steps:
+      - name: Verify required jobs
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          TAP_SYNTAX: ${{ needs.tap-syntax.result }}
+          RUN_MATRIX: ${{ needs.changes.outputs.run_matrix }}
+          TEST_BOT: ${{ needs.test-bot.result }}
+        run: |
+          echo "changes=$CHANGES tap-syntax=$TAP_SYNTAX run_matrix=$RUN_MATRIX test-bot=$TEST_BOT"
+          if [[ "$CHANGES" != success || "$TAP_SYNTAX" != success ]]; then
+            echo "::error::Both changes and tap-syntax must succeed."
+            exit 1
+          fi
+          case "$RUN_MATRIX" in
+            true) expected=success ;;
+            false) expected=skipped ;;
+            *) echo "::error::Missing or invalid run_matrix output."; exit 1 ;;
+          esac
+          if [[ "$TEST_BOT" != "$expected" ]]; then
+            echo "::error::Expected test-bot to report $expected, got $TEST_BOT."
+            exit 1
+          fi

@@ -32,7 +32,8 @@ brew "agr-cli"
 ## Maintainer release flow
 
 Formal AGR CLI releases dispatch the `Update AGR CLI` workflow. The workflow
-validates the formal GitHub Release, updates the Formula, and uses
+validates the formal GitHub Release and checks tap syntax on the same Ubuntu
+runner image as publishing. It then updates the Formula and uses
 `brew test-bot` to build and test bottles for the supported macOS and Linux
 platforms.
 
@@ -49,6 +50,12 @@ Packages, writes the generated `bottle do` block, verifies the published
 bottles, and commits the Formula directly to `main`. Protect `main` with a
 repository ruleset and grant bypass permission only to this GitHub App so human
 changes still require pull requests.
+
+Require the `CI Gate` check on `main`. It verifies change detection and the
+`tap-syntax` job, which always tests the release scripts and skips Homebrew
+checks for documentation-only changes. Changes to `Formula/` or the test
+workflow also require all four platform jobs. Only pull requests that change
+`Formula/` build and upload test bottles.
 
 GitHub creates the first Container registry package as private. After the first
 upload, a package administrator must make the `tap/agr-cli` package public,
