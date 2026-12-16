@@ -5,26 +5,31 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT_DIR
 
-fail() {
+fail()
+{
   echo "FAIL: $*" >&2
   exit 1
 }
 
-assert_file() {
+assert_file()
+{
   [[ -f "$1" ]] || fail "missing file: $1"
 }
 
-assert_not_file() {
+assert_not_file()
+{
   [[ ! -e "$1" ]] || fail "unexpected file: $1"
 }
 
-assert_contains() {
+assert_contains()
+{
   local file="$1"
   local text="$2"
   grep -Fq -- "${text}" "${file}" || fail "${file} does not contain: ${text}"
 }
 
-assert_not_contains() {
+assert_not_contains()
+{
   local file="$1"
   local text="$2"
   if grep -Fq -- "${text}" "${file}"
@@ -33,7 +38,8 @@ assert_not_contains() {
   fi
 }
 
-sha256_file() {
+sha256_file()
+{
   if command -v sha256sum >/dev/null 2>&1
   then
     sha256sum "$1" | awk '{ print $1 }'
@@ -42,7 +48,8 @@ sha256_file() {
   fi
 }
 
-create_bottle_fixtures() {
+create_bottle_fixtures()
+{
   local bottle_dir="$1"
   local version="$2"
   local root_url="$3"
@@ -73,7 +80,8 @@ create_bottle_fixtures() {
   done
 }
 
-test_update_script_removes_stale_bottle_and_version() {
+test_update_script_removes_stale_bottle_and_version()
+{
   local test_dir
   test_dir="$(mktemp -d)"
   trap 'rm -rf "$test_dir"' RETURN
@@ -143,7 +151,8 @@ SH
   assert_not_contains "${formula_path}" "bottle do"
 }
 
-test_bottle_workflows() {
+test_bottle_workflows()
+{
   local tests_workflow="${ROOT_DIR}/.github/workflows/tests.yml"
   local publish_workflow="${ROOT_DIR}/.github/workflows/publish.yml"
   local update_workflow="${ROOT_DIR}/.github/workflows/update-agr-cli.yml"
@@ -207,7 +216,8 @@ test_bottle_workflows() {
   assert_not_contains "${readme}" "brew pr-pull"
 }
 
-test_bottle_artifact_validation() {
+test_bottle_artifact_validation()
+{
   local test_dir
   test_dir="$(mktemp -d)"
   trap 'rm -rf "$test_dir"' RETURN
@@ -219,7 +229,8 @@ test_bottle_artifact_validation() {
     "${test_dir}" v0.6.4 "${root_url}"
 }
 
-test_bottle_artifact_validation_rejects_bad_checksum() {
+test_bottle_artifact_validation_rejects_bad_checksum()
+{
   local test_dir
   test_dir="$(mktemp -d)"
   trap 'rm -rf "$test_dir"' RETURN
@@ -229,7 +240,7 @@ test_bottle_artifact_validation_rejects_bad_checksum() {
   printf 'corrupted\n' >"${test_dir}/agr-cli--0.6.4.arm64_tahoe.bottle.tar.gz"
 
   if "${ROOT_DIR}/scripts/validate-bottle-artifacts.sh" \
-     "${test_dir}" v0.6.4 "${root_url}"
+    "${test_dir}" v0.6.4 "${root_url}"
   then
     fail "bottle artifact validation accepted a bad checksum"
   fi
