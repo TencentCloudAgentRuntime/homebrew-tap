@@ -68,7 +68,10 @@ do
 
   expected_checksum="$(jq -r --arg formula "${FORMULA}" --arg tag "${tag}" \
     '.[$formula].bottle.tags[$tag].sha256' "${metadata}")"
-  actual_checksum="$(sha256_file "${archive}")"
+  actual_checksum="$(
+    set -e
+    sha256_file "${archive}"
+  )"
   [[ "${actual_checksum}" == "${expected_checksum}" ]] ||
     fail "checksum mismatch for ${local_filename}"
 
