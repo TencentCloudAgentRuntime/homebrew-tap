@@ -60,7 +60,10 @@ create_bottle_fixtures()
   do
     filename="agr-cli--${version}.${tag}.bottle.tar.gz"
     printf 'fixture for %s\n' "${tag}" >"${bottle_dir}/${filename}"
-    checksum="$(sha256_file "${bottle_dir}/${filename}")"
+    checksum="$(
+      set -e
+      sha256_file "${bottle_dir}/${filename}"
+    )"
     jq -n \
       --arg version "${version}" \
       --arg root_url "${root_url}" \
