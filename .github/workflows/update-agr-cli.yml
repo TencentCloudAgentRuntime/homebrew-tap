@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
 
       - name: Validate Homebrew Tap app credentials
         env:
@@ -68,8 +70,41 @@ jobs:
             echo "already_published=false" >> "$GITHUB_OUTPUT"
           fi
 
-  build-bottles:
+  tap-syntax:
     needs: prepare
+    if: needs.prepare.outputs.already_published == 'false'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    steps:
+      - name: Set up Homebrew
+        id: set-up-homebrew
+        uses: Homebrew/actions/setup-homebrew@18fcb8e3e06b4247c676c506750dc95ea7226479 # 2026.07.13.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Cache Homebrew Bundler RubyGems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.set-up-homebrew.outputs.gems-path }}
+          key: tap-syntax-rubygems-${{ steps.set-up-homebrew.outputs.gems-hash }}
+          restore-keys: tap-syntax-rubygems-
+
+      - name: Test Bottle automation
+        run: tests/test-bottle-automation.sh all
+        working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
+
+      - name: Check tap syntax
+        run: |
+          brew test-bot --only-cleanup-before
+          brew test-bot --only-setup
+          brew test-bot --only-tap-syntax
+        working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
+
+  build-bottles:
+    needs: [prepare, tap-syntax]
     if: needs.prepare.outputs.already_published == 'false'
     strategy:
       fail-fast: false
@@ -127,11 +162,6 @@ jobs:
         working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
 
       - run: brew test-bot --only-setup
-        working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
-
-      # Platform-independent; on Intel macOS `brew style` builds shfmt and go from source.
-      - run: brew test-bot --only-tap-syntax
-        if: matrix.os == 'ubuntu-24.04'
         working-directory: ${{ steps.set-up-homebrew.outputs.repository-path }}
 
       - name: Base64-encode GITHUB_TOKEN for HOMEBREW_DOCKER_REGISTRY_TOKEN
