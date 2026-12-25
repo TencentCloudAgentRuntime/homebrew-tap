@@ -5,33 +5,33 @@ class AgrCli < Formula
 
   bottle do
     root_url "https://ghcr.io/v2/tencentcloudagentruntime/tap"
-    sha256 cellar: :any_skip_relocation, arm64_tahoe:  "3c248c6ad4ecccad09476adace9bdf90883d308b5f46c03bdb92ce346382e7d4"
-    sha256 cellar: :any_skip_relocation, sequoia:      "252c1be37b516ac4eb5989d61567a9eeb5c1958e832fc64c298f3e75dd2b5fbe"
-    sha256 cellar: :any_skip_relocation, arm64_linux:  "738180f310fe9716a268e48774abed3911078da4d0b88c1b0952985fb1c49010"
-    sha256 cellar: :any_skip_relocation, x86_64_linux: "77e643e12521d24ad8670dec4b0c22b553b46950c822198fcb32b0c901766d39"
+    sha256 cellar: :any_skip_relocation, arm64_tahoe:  "d2fc8bc3d311c1e7fc5a4acc52dd88c02ce927fd29d66b1d27a44399cfa7af61"
+    sha256 cellar: :any_skip_relocation, sequoia:      "4179ae50707a73f17c12ec5aa86a6c7f070630d60361051c5db16789e5d06eb3"
+    sha256 cellar: :any_skip_relocation, arm64_linux:  "4760dbd3b1dbe29736907eea3c94a47184989f5de6a669445b508790c86c427a"
+    sha256 cellar: :any_skip_relocation, x86_64_linux: "d9d723115d7069091e0af9bd23378e054babcce0eb8cc8771b4f3ee248fb2768"
   end
 
   on_macos do
     on_arm do
-      url "https://github.com/TencentCloudAgentRuntime/ags-cli/releases/download/v0.9.0/agr-0.9.0-darwin-arm64.tar.gz"
-      sha256 "2356ec0342a4a16c2a262f61cb12fec94447c5362e7de34d9e66021f8d99518e"
+      url "https://github.com/TencentCloudAgentRuntime/ags-cli/releases/download/v0.10.0/agr-0.10.0-darwin-arm64.tar.gz"
+      sha256 "c28fa482d5803af9f825029fa19819e6050a9d39155e16a2c0b31a21050d4ecf"
     end
 
     on_intel do
-      url "https://github.com/TencentCloudAgentRuntime/ags-cli/releases/download/v0.9.0/agr-0.9.0-darwin-amd64.tar.gz"
-      sha256 "ab3cb519adea77946aa70ed8d6b916749a5c2552ad3914f2fdeccbebda549066"
+      url "https://github.com/TencentCloudAgentRuntime/ags-cli/releases/download/v0.10.0/agr-0.10.0-darwin-amd64.tar.gz"
+      sha256 "745db5f4784820c75000beaf571f557870d06138cf8f9785d9a4e0996c4a0fcb"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/TencentCloudAgentRuntime/ags-cli/releases/download/v0.9.0/agr-0.9.0-linux-arm64.tar.gz"
-      sha256 "815a547fb3c142d120e1744279e6df64d4b5bd994d51daac2f8707d370c0c176"
+      url "https://github.com/TencentCloudAgentRuntime/ags-cli/releases/download/v0.10.0/agr-0.10.0-linux-arm64.tar.gz"
+      sha256 "dff021df906488cc1898281546618ccccad3c651d3592ebc3e612329e9f739ec"
     end
 
     on_intel do
-      url "https://github.com/TencentCloudAgentRuntime/ags-cli/releases/download/v0.9.0/agr-0.9.0-linux-amd64.tar.gz"
-      sha256 "708c2dee9d1bc8a27abc774a3f463f3fce375d6b8ecb493cc753fd383461946c"
+      url "https://github.com/TencentCloudAgentRuntime/ags-cli/releases/download/v0.10.0/agr-0.10.0-linux-amd64.tar.gz"
+      sha256 "5a38e74a052f71e507314f89571acba7aec9a7a27b88d501d8e60c1e2c06d0da"
     end
   end
 
